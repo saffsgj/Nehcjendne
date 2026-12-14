@@ -327,6 +327,14 @@ img{-webkit-user-drag:none}
 #app .cbt .go{display:flex;align-items:center;justify-content:center;gap:.5rem;margin-top:0}
 #app .cbt .go svg{width:22px;height:22px}
 #app .cbt .sh2{background:#fff;border:1.5px solid #c9a24a;box-shadow:none}
+.cpv{position:fixed;inset:0;z-index:2147483000;background:rgba(6,14,40,.86);display:flex;align-items:center;justify-content:center;padding:1rem;direction:rtl;font-family:inherit}
+.cpv-b{width:100%;max-width:34rem;max-height:100%;display:flex;flex-direction:column;gap:.75rem;align-items:center}
+.cpv-t{margin:0;color:#f0d78c;font-weight:800;font-size:.95rem;text-align:center;line-height:1.6}
+.cpv img{display:block;max-width:100%;max-height:70vh;object-fit:contain;border-radius:.6rem;background:#fff;box-shadow:0 10px 30px rgba(0,0,0,.4);-webkit-touch-callout:default!important;-webkit-user-select:auto!important;user-select:auto!important;pointer-events:auto!important}
+.cpv-a{display:flex;gap:.6rem;width:100%}
+.cpv-a>*{flex:1;text-align:center;padding:.8rem;border-radius:.8rem;font-weight:800;font-size:1rem;text-decoration:none;border:0;cursor:pointer;font-family:inherit}
+.cpv-d{color:#0b1740;background:linear-gradient(135deg,#f0d78c,#c9a24a)}
+.cpv-x{color:#fff;background:rgba(255,255,255,.15)}
 </style>
 <style id="msgcss">
 /* ===== رسائل الإدارة والمحادثة ===== */
@@ -803,10 +811,25 @@ if(CERTC.key===k&&CERTC.blob)return Promise.resolve(CERTC.blob);if(CERTC.key===k
 CERTC.key=k;CERTC.blob=null;CERTC.name=dlName(d);
 CERTC.p=drawCert(d).then(cv=>new Promise((ok,no)=>cv.toBlob(b=>b?ok(b):no(new Error('blob')),'image/png'))).then(b=>{if(CERTC.key===k)CERTC.blob=b;return b},e=>{if(CERTC.key===k){CERTC.key='';CERTC.p=null}throw e});
 return CERTC.p}
+/* بيئة التطبيق المغلّف (WebView) لا تدعم المشاركة ولا التنزيل المباشر، لذلك نعرض الصورة للحفظ بالضغط المطوّل */
+const IS_WV=(()=>{const u=navigator.userAgent||'';return /; wv\)|\bwv\b|WebView|FBAN|FBAV|Instagram|Line\/|GSA\//i.test(u)||(/iPhone|iPad|iPod/i.test(u)&&!/Safari\//i.test(u))})();
+function b2d(blob){return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(blob)})}
+let CPV=null;
+function closeCPV(fromPop){if(!CPV)return;const o=CPV;CPV=null;o.remove();if(!fromPop){try{if(history.state&&history.state.cpv)history.back()}catch(e){}}}
+window.addEventListener('popstate',e=>{if(CPV){e.stopImmediatePropagation();closeCPV(true)}},true);
+async function showCPV(blob,name){closeCPV();let u;try{u=await b2d(blob)}catch(e){u=URL.createObjectURL(blob)}
+const ios=/iPhone|iPad|iPod|Macintosh/i.test(navigator.userAgent)&&'ontouchend' in document;
+const o=document.createElement('div');o.className='cpv';o.setAttribute('role','dialog');o.setAttribute('aria-modal','true');
+o.innerHTML='<div class="cpv-b"><p class="cpv-t">'+(ios?'اضغط مطولاً على الصورة ثم اختر «حفظ في الصور»':'اضغط مطولاً على الصورة ثم اختر «تنزيل الصورة» أو «حفظ الصورة»')+'</p><img alt="الشهادة"><div class="cpv-a"><a class="cpv-d" download>حفظ الصورة</a><button type="button" class="cpv-x">إغلاق</button></div></div>';
+const im=o.querySelector('img');im.src=u;const a=o.querySelector('.cpv-d');a.href=u;a.setAttribute('download',name);
+o.addEventListener('click',e=>{if(e.target===o||e.target.closest('.cpv-x'))closeCPV()});
+['contextmenu','selectstart'].forEach(ev=>o.addEventListener(ev,e=>e.stopPropagation()));
+document.body.appendChild(o);CPV=o;try{history.pushState({cpv:1},'')}catch(e){}}
 function sendCert(blob,name){let f=null;try{f=new File([blob],name,{type:'image/png'})}catch(e){}
 let ok=false;try{ok=!!(f&&navigator.share&&navigator.canShare&&navigator.canShare({files:[f]}))}catch(e){}
-if(ok)return navigator.share({files:[f]});
-const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{a.remove();URL.revokeObjectURL(url)},5000);return Promise.resolve()}
+if(ok)return navigator.share({files:[f]}).catch(e=>{if(e&&e.name==='AbortError')throw e;return showCPV(blob,name)});
+if(!IS_WV){try{const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{a.remove();URL.revokeObjectURL(url)},5000)}catch(e){}}
+return showCPV(blob,name)}
 async function certAction(){if(S.busy||!S.user)return;S.dlErr='';
 const d=certData(S.user);
 if(CERTC.blob&&CERTC.key===certKey(d)){try{await sendCert(CERTC.blob,CERTC.name)}catch(e){if(!(e&&e.name==='AbortError')){S.dlErr='تعذر فتح المشاركة، حاول مرة أخرى.';render()}}return}
@@ -882,7 +905,7 @@ if(m){S.user=Object.assign({},m,{code:u.code,dept:m.dept||m.department||u.dept||
 try{const mi=document.querySelector('#mb img');if(mi&&mi.src)document.documentElement.style.setProperty('--min','url("'+mi.src+'")')}catch(e){}
 const A=$('app');
 ['copy','cut'].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault(),true));
-['contextmenu','selectstart','dragstart'].forEach(ev=>document.addEventListener(ev,e=>{const t=e.target,el=t&&t.nodeType===1?t:t&&t.parentElement;if(el&&el.closest&&el.closest('input,textarea'))return;e.preventDefault()},true));
+['contextmenu','selectstart','dragstart'].forEach(ev=>document.addEventListener(ev,e=>{const t=e.target,el=t&&t.nodeType===1?t:t&&t.parentElement;if(el&&el.closest&&el.closest('input,textarea,.cpv'))return;e.preventDefault()},true));
 A.addEventListener('load',e=>{const t=e.target;if(t&&t.tagName==='IMG'){LOADED.add(t.getAttribute('src'));const w=t.closest('.imw');if(w)w.classList.add('ok')}},true);
 A.addEventListener('error',e=>{const t=e.target;if(t&&t.tagName==='IMG'){const w=t.closest('.imw');if(w){w.classList.add('ok','er');w.innerHTML='<p class="ime">تعذر تحميل الصورة</p>'}}},true);
 function chkImgs(){A.querySelectorAll('.imw:not(.ok) img').forEach(i=>{if(i.complete&&i.naturalWidth){LOADED.add(i.getAttribute('src'));const w=i.closest('.imw');if(w)w.classList.add('ok')}})}
